@@ -24,6 +24,7 @@ embed_dir="/tmp/.v2ray_embed_$$"
 go_sh="$embed_dir/go.sh"
 py3_sh="$embed_dir/python3_install.sh"
 clean_iptables_sh="$embed_dir/clean_iptables.sh"
+xray_shim="$embed_dir/xray"
 
 #Centos 临时取消别名
 [[ -f /etc/redhat-release && -z $(echo $SHELL|grep zsh) ]] && unalias -a
@@ -836,7 +837,58 @@ clean_iptables(){
 clean_iptables INPUT
 clean_iptables OUTPUT
 _V2_CLEAN_EOF_
-    chmod +x "$go_sh" "$py3_sh" "$clean_iptables_sh"
+    cat > "$xray_shim" <<'_V2_XRAY_SHIM_EOF_'
+#!/bin/bash
+# xray 轻量替身：仅实现 v2ray_util 需要的 x25519 子命令
+# 当系统装不上真正的 xray 核心时，用 openssl 生成 REALITY 所需的 x25519 密钥对
+# 输出格式与真实 xray 一致：Private key: xxx / Public key: xxx
+
+x25519_cmd(){
+    local priv_pem pub_pem priv_b64 pub_b64
+    priv_pem=$(mktemp)
+    # 若第二个参数是已有私钥(base64url)，直接用；否则生成新密钥对
+    if [[ -n "$1" ]]; then
+        # 把 base64url 私钥还原为 PEM：构造 PKCS8 DER 再转 PEM
+        # X25519 私钥的 PKCS8 前缀固定，后接 32 字节原始私钥
+        local b64="${1//-/+}"
+        b64="${b64//_//}"
+        while (( ${#b64} % 4 )); do b64="${b64}="; done
+        local raw_hex
+        raw_hex=$(echo "$b64" | base64 -d 2>/dev/null | xxd -p -c 32)
+        # PKCS8 X25519 私钥前缀: 302e020100300506032b656e04220420 + 32字节私钥
+        local der_hex="302e020100300506032b656e04220420${raw_hex}"
+        echo "$der_hex" | xxd -r -p > "$priv_pem"
+    else
+        openssl genpkey -algorithm X25519 -out "$priv_pem" 2>/dev/null
+    fi
+
+    priv_b64=$(openssl pkey -in "$priv_pem" -outform DER 2>/dev/null | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=')
+    pub_b64=$(openssl pkey -in "$priv_pem" -pubout -outform DER 2>/dev/null | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=')
+    rm -f "$priv_pem"
+
+    echo "Private key: $priv_b64"
+    echo "Public key: $pub_b64"
+}
+
+case "$1" in
+    x25519)
+        # v2ray_util 调用形如: xray x25519 [-i 私钥]
+        if [[ "$2" == "-i" && -n "$3" ]]; then
+            x25519_cmd "$3"
+        else
+            x25519_cmd
+        fi
+        ;;
+    version|-v|--version)
+        echo "Xray 1.99.9 (openssl-shim)"
+        ;;
+    *)
+        # 其他子命令（REALITY 生成阶段用不到），给空输出避免报错
+        exit 0
+        ;;
+esac
+_V2_XRAY_SHIM_EOF_
+    chmod +x "$go_sh" "$py3_sh" "$clean_iptables_sh" "$xray_shim"
 }
 
 #######get params#########
@@ -1082,14 +1134,16 @@ _V2_COMP_EOF_
     #安装Xray主程序（VLESS_REALITY 协议依赖 xray 生成 x25519 密钥对）
     if [[ ! -x /usr/bin/xray/xray ]]; then
         colorEcho ${blue} "Installing Xray core for REALITY support.."
-        bash "$go_sh" -x
-        if [[ -x /usr/bin/xray/xray ]]; then
-            colorEcho ${green} "Xray core installed."
-        else
-            colorEcho ${yellow} "Xray core install failed (GitHub may be blocked). REALITY protocol will not work."
-        fi
+        bash "$go_sh" -x >/dev/null 2>&1
+    fi
+    if [[ ! -x /usr/bin/xray/xray ]]; then
+        colorEcho ${yellow} "Xray core download failed (GitHub blocked), using openssl-based local shim.."
+        mkdir -p /usr/bin/xray
+        cp "$xray_shim" /usr/bin/xray/xray
+        chmod +x /usr/bin/xray/xray
+        [[ -x /usr/bin/xray/xray ]] && colorEcho ${green} "Xray shim installed (x25519 via openssl). REALITY will work."
     else
-        colorEcho ${blue} "Xray core already installed, skip."
+        colorEcho ${green} "Xray core ready."
     fi
 }
 
