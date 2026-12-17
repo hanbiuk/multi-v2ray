@@ -12,19 +12,19 @@ V2Ray/Xray 多用户管理脚本的**自包含版本**：原版运行时会从�
 
 ```bash
 # 全新安装（中文版）
-bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@d8a31b7679b8/v2ray.sh) --zh
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@b4d8550e110e/v2ray.sh) --zh
 
 # 升级（保留现有配置）
-bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@d8a31b7679b8/v2ray.sh) -k
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@b4d8550e110e/v2ray.sh) -k
 
 # 卸载
-bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@d8a31b7679b8/v2ray.sh) --remove
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@b4d8550e110e/v2ray.sh) --remove
 ```
 
 备用 CDN（jsdelivr 主域不可用时，同样用 hash）：
 
 ```bash
-bash <(curl -sL https://fastly.jsdelivr.net/gh/hanbiuk/multi-v2ray@d8a31b7679b8/v2ray.sh) --zh
+bash <(curl -sL https://fastly.jsdelivr.net/gh/hanbiuk/multi-v2ray@b4d8550e110e/v2ray.sh) --zh
 ```
 
 ### 能访问 GitHub 的服务器
@@ -65,7 +65,7 @@ apt install -y curl
 ## 先下载到本地再执行（推荐用于排查问题）
 
 ```bash
-curl -L --max-time 30 -o /tmp/v2ray.sh https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@d8a31b7679b8/v2ray.sh
+curl -L --max-time 30 -o /tmp/v2ray.sh https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@b4d8550e110e/v2ray.sh
 wc -c /tmp/v2ray.sh        # 应为 43759
 grep -c break-system-packages /tmp/v2ray.sh   # 应为 2
 bash -n /tmp/v2ray.sh      # 语法检查，无输出即为通过
