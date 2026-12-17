@@ -1269,9 +1269,9 @@ timeSync() {
 #全新安装时生成单组 VLESS+REALITY 配置（与 v2ray_util 格式兼容），并打印分享链接
 gen_reality_profile(){
     local cfg="/etc/v2ray/config.json"
-    if [[ -s "$cfg" ]] && grep -q '"inbounds"' "$cfg" 2>/dev/null; then
-        colorEcho ${blue} "Existing config found, keep it."
-        return 0
+    #全新安装：备份 go.sh 生成的默认 vmess 配置，强制写入 REALITY 配置
+    if [[ -s "$cfg" ]]; then
+        cp -f "$cfg" "${cfg}.vmess.bak" 2>/dev/null
     fi
 
     colorEcho ${blue} "Generating VLESS+REALITY config.."
@@ -1347,7 +1347,12 @@ print(base64.b64encode(out[-32:]).decode().replace("+","-").replace("/","_").rst
     [[ -z $ip ]] && ip="<YOUR_SERVER_IP>"
 
     echo "vless://${uuid}@${ip}:${port}?encryption=none&security=reality&fp=chrome&flow=xtls-rprx-vision&sni=www.microsoft.com&pbk=${pub}&sid=${shortid}&type=tcp#${ip}:${port}" > /tmp/.v2ray_share_link
+    #清除 v2ray_util 的 profile 缓存，避免读到旧的默认配置
+    rm -f /usr/local/lib/python*/dist-packages/v2ray_util/util.dat 2>/dev/null
+    rm -f /usr/lib/python*/dist-packages/v2ray_util/util.dat 2>/dev/null
     colorEcho ${green} "VLESS+REALITY config generated (port ${port})."
+    #让新配置生效：服务此时已指向 xray 核心
+    systemctl restart v2ray >/dev/null 2>&1
 }
 
 profileInit() {
