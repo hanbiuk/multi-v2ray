@@ -1138,10 +1138,19 @@ _V2_COMP_EOF_
     switchServiceToXray
 }
 
+#判断是否为真 Xray 核心（排除 openssl-shim 替身）
+is_real_xray(){
+    [[ -x /usr/bin/xray/xray ]] || return 1
+    local ver="$(/usr/bin/xray/xray version 2>/dev/null | head -1)"
+    echo "$ver" | grep -qi '^Xray' || return 1
+    echo "$ver" | grep -qi 'shim' && return 1
+    return 0
+}
+
 #下载并安装 Xray 核心二进制；失败则回退到 openssl 替身
 installXrayCore(){
-    #已是真 Xray 核心（含 version 子命令输出 Xray 字样）则跳过
-    if [[ -x /usr/bin/xray/xray ]] && /usr/bin/xray/xray version 2>/dev/null | grep -qi xray; then
+    #已是真 Xray 核心则跳过（排除 openssl-shim 替身）
+    if is_real_xray; then
         colorEcho ${blue} "Xray core already installed, skip."
         return 0
     fi
@@ -1167,7 +1176,7 @@ installXrayCore(){
         chmod +x /usr/bin/xray/xray 2>/dev/null
     fi
 
-    if [[ -x /usr/bin/xray/xray ]] && /usr/bin/xray/xray version 2>/dev/null | grep -qi xray; then
+    if is_real_xray; then
         colorEcho ${green} "Xray core installed: $(/usr/bin/xray/xray version | head -1)"
         return 0
     fi
@@ -1184,7 +1193,7 @@ installXrayCore(){
 switchServiceToXray(){
     [[ ! -x /usr/bin/xray/xray ]] && return 0
     #仅当是真正的 Xray 核心时才切换服务（替身不能跑服务）
-    /usr/bin/xray/xray version 2>/dev/null | grep -qi xray || {
+    is_real_xray || {
         colorEcho ${yellow} "Xray is shim only, keep V2Fly service (REALITY unavailable)."
         return 0
     }
