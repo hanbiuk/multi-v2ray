@@ -6,37 +6,43 @@ V2Ray/Xray 多用户管理脚本的**自包含版本**：原版运行时会从�
 
 ## 服务器上一键执行（root 用户）
 
-如果你的服务器**能访问 GitHub**，用 GitHub 原地址：
+### 大陆服务器（连不上 GitHub raw，推荐）
+
+走 jsdelivr CDN，用**固定 commit hash** 而非 `@main`——`@main` 会被 CDN 长时间缓存，导致更新后拉到的还是旧脚本。当前脚本版本的 hash 为 `a0c9ffd`：
 
 ```bash
 # 全新安装（中文版）
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@a0c9ffd/v2ray.sh) --zh
+
+# 升级（保留现有配置）
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@a0c9ffd/v2ray.sh) -k
+
+# 卸载
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@a0c9ffd/v2ray.sh) --remove
+```
+
+备用 CDN（jsdelivr 主域不可用时，同样用 hash）：
+
+```bash
+bash <(curl -sL https://fastly.jsdelivr.net/gh/hanbiuk/multi-v2ray@a0c9ffd/v2ray.sh) --zh
+```
+
+### 能访问 GitHub 的服务器
+
+```bash
 bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) --zh
-
-# 升级（保留现有配置）
-bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) -k
-
-# 卸载
-bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) --remove
 ```
 
-如果你的服务器**在中国大陆、连不上 GitHub raw**（TLS 连接被重置），改用下面的 **jsdelivr CDN 镜像**（实测可用，脚本内容与 GitHub 完全一致）：
+## 脚本更新后如何取新的 hash
+
+本仓库每次更新脚本，README 里的 hash 会同步更新。你也可以自行获取最新的 12 位 hash：
 
 ```bash
-# 全新安装（中文版）
-bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) --zh
-
-# 升级（保留现有配置）
-bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) -k
-
-# 卸载
-bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) --remove
+# 在能访问 GitHub API 的机器上执行
+curl -s https://api.github.com/repos/hanbiuk/multi-v2ray/commits/main | grep -m1 '"sha"' | cut -d'"' -f4 | cut -c1-12
 ```
 
-备用镜像（jsdelivr 不可用时可试）：
-
-```bash
-bash <(curl -sL https://fastly.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) --zh
-```
+然后把上面命令里 `@a0c9ffd` 换成新 hash 即可。
 
 ## 前置依赖
 
@@ -52,15 +58,16 @@ apt install -y curl
 
 安装过程中脚本会通过系统包管理器安装 socat、cron、bash-completion 等依赖，并调用 GitHub Releases 下载 V2Ray/Xray 核心、通过 PyPI 安装 `v2ray_util`。这些步骤需要服务器能访问公网。
 
-**注意**：脚本内的核心下载（go.sh → GitHub Releases）和 pip 安装（PyPI）仍走 GitHub/PyPI 官方地址。若你的服务器对这些地址也有访问问题，需要先解决网络出口（配置代理或使用可达的网络环境），否则核心二进制和 Python 包会下载失败。
+**兼容说明（Ubuntu 24.04+/Debian 12+ 等 PEP 668 环境）**：脚本已自动处理 `externally-managed-environment` 限制（`pip install` 加 `--break-system-packages` 并用清华源兜底），并会可靠建立 `v2ray` / `xray` 命令软链。
+
+**注意**：脚本内的核心下载（go.sh → GitHub Releases）和 pip 安装（PyPI）仍走官方地址。若服务器对这些地址也有访问问题，需要先解决网络出口（配置代理或使用可达的网络环境），否则核心二进制和 Python 包会下载失败。
 
 ## 先下载到本地再执行（推荐用于排查问题）
 
-这样可以看到完整下载和执行过程，便于定位失败原因：
-
 ```bash
-curl -L --max-time 30 -o /tmp/v2ray.sh https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh
-wc -c /tmp/v2ray.sh        # 应为 32253
+curl -L --max-time 30 -o /tmp/v2ray.sh https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@a0c9ffd/v2ray.sh
+wc -c /tmp/v2ray.sh        # 应为 33324
+grep -c break-system-packages /tmp/v2ray.sh   # 应为 2
 bash -n /tmp/v2ray.sh      # 语法检查，无输出即为通过
 bash /tmp/v2ray.sh --zh    # 安装
 ```
