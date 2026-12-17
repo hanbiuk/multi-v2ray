@@ -1343,7 +1343,13 @@ print(base64.b64encode(out[-32:]).decode().replace("+","-").replace("/","_").rst
 ' "$priv" 2>/dev/null)"
     fi
 
-    local ip="$(curl -s --max-time 8 https://api.ipify.org 2>/dev/null)"
+    local ip="$(curl -s --max-time 6 https://api.ipify.org 2>/dev/null)"
+    [[ -z $ip ]] && ip="$(curl -s --max-time 6 http://ifconfig.me/ip 2>/dev/null)"
+    #云厂商元数据服务兜底（阿里云/腾讯云/华为云/AWS）
+    [[ -z $ip ]] && ip="$(curl -s --max-time 5 http://100.100.100.200/latest/meta-data/eipv4 2>/dev/null)"
+    [[ -z $ip ]] && ip="$(curl -s --max-time 5 http://100.100.100.200/latest/meta-data/public-ipv4 2>/dev/null)"
+    [[ -z $ip ]] && ip="$(curl -s --max-time 5 http://metadata.tencentyun.com/latest/meta-data/public-ipv4 2>/dev/null)"
+    [[ -z $ip ]] && ip="$(curl -s --max-time 5 http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null)"
     [[ -z $ip ]] && ip="<YOUR_SERVER_IP>"
 
     echo "vless://${uuid}@${ip}:${port}?encryption=none&security=reality&fp=chrome&flow=xtls-rprx-vision&sni=www.microsoft.com&pbk=${pub}&sid=${shortid}&type=tcp#${ip}:${port}" > /tmp/.v2ray_share_link
