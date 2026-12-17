@@ -1156,6 +1156,19 @@ installXrayCore(){
     fi
 
     colorEcho ${blue} "Installing Xray core for REALITY support.."
+
+    #确保 unzip 可用（升级模式跳过 go.sh 时可能没有）
+    if ! command -v unzip >/dev/null 2>&1; then
+        colorEcho ${blue} "Installing unzip.."
+        if command -v apt-get >/dev/null 2>&1; then
+            apt-get install -y unzip >/dev/null 2>&1
+        elif command -v yum >/dev/null 2>&1; then
+            yum install -y unzip >/dev/null 2>&1
+        elif command -v dnf >/dev/null 2>&1; then
+            dnf install -y unzip >/dev/null 2>&1
+        fi
+    fi
+
     local xray_ver="v25.10.15"
     local machine=""
     case "$(uname -m)" in
@@ -1166,11 +1179,32 @@ installXrayCore(){
         *)                     machine='64' ;;
     esac
     local xray_zip="Xray-linux-${machine}.zip"
-    local dl_url="https://github.com/XTLS/Xray-core/releases/download/${xray_ver}/${xray_zip}"
     local tmp_zip="$embed_dir/${xray_zip}"
+    local base_url="https://github.com/XTLS/Xray-core/releases/download/${xray_ver}/${xray_zip}"
+    #多源：GitHub 原站 -> gh-proxy 镜像
+    local urls=(
+        "$base_url"
+        "https://gh-proxy.com/${base_url}"
+        "https://ghfast.top/${base_url}"
+    )
 
-    curl -L --max-time 180 -o "$tmp_zip" "$dl_url" >/dev/null 2>&1
-    if [[ -s "$tmp_zip" ]] && unzip -tqq "$tmp_zip" >/dev/null 2>&1; then
+    local got_zip=0
+    for url in "${urls[@]}"; do
+        colorEcho ${blue} "Trying: ${url%%/releases*}.."
+        rm -f "$tmp_zip"
+        #带 3 次断点续传重试
+        for attempt in 1 2 3; do
+            curl -L -C - --max-time 180 --retry 2 --retry-delay 2 -o "$tmp_zip" "$url" >/dev/null 2>&1
+            if [[ -s "$tmp_zip" ]] && command -v unzip >/dev/null 2>&1 && unzip -tqq "$tmp_zip" >/dev/null 2>&1; then
+                got_zip=1
+                break
+            fi
+        done
+        [[ $got_zip == 1 ]] && break
+    done
+
+    if [[ $got_zip == 1 ]]; then
+        colorEcho ${blue} "Extracting Xray core ($(wc -c < "$tmp_zip") bytes).."
         mkdir -p /usr/bin/xray
         unzip -oqq "$tmp_zip" -d /usr/bin/xray >/dev/null 2>&1
         chmod +x /usr/bin/xray/xray 2>/dev/null
