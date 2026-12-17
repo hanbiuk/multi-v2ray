@@ -4,26 +4,38 @@ V2Ray/Xray 多用户管理脚本的**自包含版本**：原版运行时会从�
 
 其余联网点均为官方/公共/主流第三方来源（GitHub Releases、PyPI、系统包管理器、bootstrap.pypa.io、pool.ntp.org、EPEL/IUS、ipify），详见脚本内注释。
 
-## 服务器上一键执行
+## 服务器上一键执行（root 用户）
 
-在安装服务器的 **root** 用户下执行对应命令即可。
-
-### 全新安装（中文版）
+如果你的服务器**能访问 GitHub**，用 GitHub 原地址：
 
 ```bash
+# 全新安装（中文版）
 bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) --zh
-```
 
-### 升级（保留现有配置）
-
-```bash
+# 升级（保留现有配置）
 bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) -k
+
+# 卸载
+bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) --remove
 ```
 
-### 卸载
+如果你的服务器**在中国大陆、连不上 GitHub raw**（TLS 连接被重置），改用下面的 **jsdelivr CDN 镜像**（实测可用，脚本内容与 GitHub 完全一致）：
 
 ```bash
-bash <(curl -sL https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh) --remove
+# 全新安装（中文版）
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) --zh
+
+# 升级（保留现有配置）
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) -k
+
+# 卸载
+bash <(curl -sL https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) --remove
+```
+
+备用镜像（jsdelivr 不可用时可试）：
+
+```bash
+bash <(curl -sL https://fastly.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh) --zh
 ```
 
 ## 前置依赖
@@ -40,14 +52,17 @@ apt install -y curl
 
 安装过程中脚本会通过系统包管理器安装 socat、cron、bash-completion 等依赖，并调用 GitHub Releases 下载 V2Ray/Xray 核心、通过 PyPI 安装 `v2ray_util`。这些步骤需要服务器能访问公网。
 
-## 离线执行（不依赖 GitHub raw）
+**注意**：脚本内的核心下载（go.sh → GitHub Releases）和 pip 安装（PyPI）仍走 GitHub/PyPI 官方地址。若你的服务器对这些地址也有访问问题，需要先解决网络出口（配置代理或使用可达的网络环境），否则核心二进制和 Python 包会下载失败。
 
-如果需要先把脚本下载到本地再执行：
+## 先下载到本地再执行（推荐用于排查问题）
+
+这样可以看到完整下载和执行过程，便于定位失败原因：
 
 ```bash
-curl -sLO https://raw.githubusercontent.com/hanbiuk/multi-v2ray/main/v2ray.sh
-chmod +x v2ray.sh
-./v2ray.sh --zh
+curl -L --max-time 30 -o /tmp/v2ray.sh https://cdn.jsdelivr.net/gh/hanbiuk/multi-v2ray@main/v2ray.sh
+wc -c /tmp/v2ray.sh        # 应为 32253
+bash -n /tmp/v2ray.sh      # 语法检查，无输出即为通过
+bash /tmp/v2ray.sh --zh    # 安装
 ```
 
 ## 安装后管理
