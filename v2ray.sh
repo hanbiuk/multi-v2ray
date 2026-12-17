@@ -783,6 +783,7 @@ web_install(){
 
 pip_install(){
     [[ $no_pip == 1 ]] && return
+    [[ -n `command -v pip` ]] && return
     py3_version=`python3 -V|tr -cd '[0-9.]'|cut -d. -f2`
     if [[ $py3_version > 6 ]];then
         python3 <(curl -sL https://bootstrap.pypa.io/get-pip.py)
@@ -956,8 +957,13 @@ installDependent(){
         ${package_manager} install socat cron bash-completion ntpdate gawk -y
     fi
 
-    #install python3 & pip
-    source "$py3_sh"
+    #install python3 & pip（已具备则跳过，避免在 PEP668 环境重复拉取 get-pip.py）
+    if ! command -v python3 >/dev/null 2>&1 || ! command -v pip >/dev/null 2>&1; then
+        source "$py3_sh"
+    else
+        colorEcho ${blue} "python3 & pip already installed, skip.
+"
+    fi
 }
 
 updateProject() {
@@ -991,7 +997,16 @@ EOF
         $iptable_way-save -c > /root/.iptables
     fi
 
-    pip install -U v2ray_util
+    # PEP 668 兼容：新版 Debian/Ubuntu 禁止 pip 直装系统包
+    local pip_break=""
+    if pip install --help 2>/dev/null | grep -q -- '--break-system-packages'; then
+        pip_break="--break-system-packages"
+    fi
+    pip install -U v2ray_util $pip_break
+    if ! command -v v2ray-util >/dev/null 2>&1; then
+        colorEcho ${yellow} "v2ray_util install failed, retry with mirror.."
+        pip install -U v2ray_util $pip_break -i https://pypi.tuna.tsinghua.edu.cn/simple
+    fi
 
     if [[ -e $util_path ]];then
         [[ -z $(cat $util_path|grep lang) ]] && echo "lang=en" >> $util_path
@@ -1009,10 +1024,13 @@ _V2_UTIL_EOF_
 
     [[ $chinese == 1 ]] && sed -i "s/lang=en/lang=zh/g" $util_path
 
+    local v2util_bin="$(command -v v2ray-util)"
+    [[ -z $v2util_bin ]] && v2util_bin="$(find /usr/local/bin /usr/bin /root/.local/bin -name v2ray-util -type f 2>/dev/null | head -1)"
     rm -f /usr/local/bin/v2ray >/dev/null 2>&1
-    ln -s $(which v2ray-util) /usr/local/bin/v2ray
+    [[ -n $v2util_bin ]] && ln -s "$v2util_bin" /usr/local/bin/v2ray
     rm -f /usr/local/bin/xray >/dev/null 2>&1
-    ln -s $(which v2ray-util) /usr/local/bin/xray
+    [[ -n $v2util_bin ]] && ln -s "$v2util_bin" /usr/local/bin/xray
+    [[ -z $v2util_bin ]] && colorEcho ${red} "v2ray-util not found, 'v2ray' command unavailable!"
 
     #移除旧的v2ray bash_completion脚本
     [[ -e /etc/bash_completion.d/v2ray.bash ]] && rm -f /etc/bash_completion.d/v2ray.bash
