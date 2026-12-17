@@ -1277,7 +1277,12 @@ gen_reality_profile(){
     colorEcho ${blue} "Generating VLESS+REALITY config.."
     mkdir -p /etc/v2ray /var/log/v2ray
 
-    local port=$((RANDOM % 50000 + 10000))
+    #默认固定端口 24214（安全组放行一次即可），被占用或指定 V2RAY_PORT 时用对应值
+    local port="${V2RAY_PORT:-24214}"
+    if ! [[ "$port" =~ ^[0-9]+$ ]]; then port=24214; fi
+    if ss -tlnp 2>/dev/null | grep -q ":${port} "; then
+        port=$((RANDOM % 50000 + 10000))
+    fi
     local uuid="$(cat /proc/sys/kernel/random/uuid 2>/dev/null)"
     [[ -z $uuid ]] && uuid="$(python3 -c 'import uuid;print(uuid.uuid4())' 2>/dev/null)"
     local shortid="$(python3 -c 'import random;print("".join(random.sample("0123456789abcdef",16)))' 2>/dev/null)"
