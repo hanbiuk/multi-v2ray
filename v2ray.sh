@@ -1131,20 +1131,79 @@ _V2_COMP_EOF_
     #安装V2ray主程序
     [[ ${install_way} == 0 ]] && bash "$go_sh"
 
-    #安装Xray主程序（VLESS_REALITY 协议依赖 xray 生成 x25519 密钥对）
-    if [[ ! -x /usr/bin/xray/xray ]]; then
-        colorEcho ${blue} "Installing Xray core for REALITY support.."
-        bash "$go_sh" -x >/dev/null 2>&1
+    #安装Xray核心（REALITY 协议只有 Xray 核心支持，V2Fly 核心不支持）
+    installXrayCore
+
+    #把服务切换到 Xray 核心运行（支持 REALITY）
+    switchServiceToXray
+}
+
+#下载并安装 Xray 核心二进制；失败则回退到 openssl 替身
+installXrayCore(){
+    #已是真 Xray 核心（含 version 子命令输出 Xray 字样）则跳过
+    if [[ -x /usr/bin/xray/xray ]] && /usr/bin/xray/xray version 2>/dev/null | grep -qi xray; then
+        colorEcho ${blue} "Xray core already installed, skip."
+        return 0
     fi
-    if [[ ! -x /usr/bin/xray/xray ]]; then
-        colorEcho ${yellow} "Xray core download failed (GitHub blocked), using openssl-based local shim.."
+
+    colorEcho ${blue} "Installing Xray core for REALITY support.."
+    local xray_ver="v25.10.15"
+    local machine=""
+    case "$(uname -m)" in
+        'x86_64'|'amd64')      machine='64' ;;
+        'aarch64'|'arm64')     machine='arm64-v8a' ;;
+        'armv7'|'armv7l')      machine='arm32-v7a' ;;
+        'i386'|'i686')         machine='32' ;;
+        *)                     machine='64' ;;
+    esac
+    local xray_zip="Xray-linux-${machine}.zip"
+    local dl_url="https://github.com/XTLS/Xray-core/releases/download/${xray_ver}/${xray_zip}"
+    local tmp_zip="$embed_dir/${xray_zip}"
+
+    curl -L --max-time 180 -o "$tmp_zip" "$dl_url" >/dev/null 2>&1
+    if [[ -s "$tmp_zip" ]] && unzip -tqq "$tmp_zip" >/dev/null 2>&1; then
         mkdir -p /usr/bin/xray
-        cp "$xray_shim" /usr/bin/xray/xray
-        chmod +x /usr/bin/xray/xray
-        [[ -x /usr/bin/xray/xray ]] && colorEcho ${green} "Xray shim installed (x25519 via openssl). REALITY will work."
-    else
-        colorEcho ${green} "Xray core ready."
+        unzip -oqq "$tmp_zip" -d /usr/bin/xray >/dev/null 2>&1
+        chmod +x /usr/bin/xray/xray 2>/dev/null
     fi
+
+    if [[ -x /usr/bin/xray/xray ]] && /usr/bin/xray/xray version 2>/dev/null | grep -qi xray; then
+        colorEcho ${green} "Xray core installed: $(/usr/bin/xray/xray version | head -1)"
+        return 0
+    fi
+
+    #下载失败：回退到 openssl 替身（仅供 x25519 密钥生成，无法运行 REALITY 服务）
+    colorEcho ${yellow} "Xray core download failed, falling back to openssl shim.."
+    mkdir -p /usr/bin/xray
+    cp "$xray_shim" /usr/bin/xray/xray
+    chmod +x /usr/bin/xray/xray
+    colorEcho ${yellow} "WARNING: real Xray core unavailable, REALITY service may not work."
+}
+
+#把 v2ray 服务的 ExecStart 切换到 Xray 核心
+switchServiceToXray(){
+    [[ ! -x /usr/bin/xray/xray ]] && return 0
+    #仅当是真正的 Xray 核心时才切换服务（替身不能跑服务）
+    /usr/bin/xray/xray version 2>/dev/null | grep -qi xray || {
+        colorEcho ${yellow} "Xray is shim only, keep V2Fly service (REALITY unavailable)."
+        return 0
+    }
+
+    local svc="/etc/systemd/system/v2ray.service"
+    [[ ! -f "$svc" ]] && svc="/lib/systemd/system/v2ray.service"
+    [[ ! -f "$svc" ]] && return 0
+
+    if grep -q '/usr/bin/xray/xray' "$svc" 2>/dev/null; then
+        colorEcho ${blue} "Service already uses Xray core."
+    else
+        cp -f "$svc" "${svc}.bak" 2>/dev/null
+        sed -i 's#/usr/bin/v2ray/v2ray run -c /etc/v2ray/config.json#/usr/bin/xray/xray run -c /etc/v2ray/config.json#' "$svc"
+        sed -i 's#/usr/bin/v2ray/v2ray -c /etc/v2ray/config.json#/usr/bin/xray/xray run -c /etc/v2ray/config.json#' "$svc"
+        systemctl daemon-reload >/dev/null 2>&1
+        colorEcho ${green} "Service switched to Xray core."
+    fi
+    #重启使新核心生效
+    systemctl restart v2ray >/dev/null 2>&1
 }
 
 #时间同步
