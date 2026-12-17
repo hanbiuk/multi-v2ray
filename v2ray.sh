@@ -1308,8 +1308,8 @@ gen_reality_profile(){
       "httpSettings": {}, "quicSettings": {}, "grpcSettings": {},
       "realitySettings": {
         "show": false,
-        "dest": "www.microsoft.com:443",
-        "serverNames": ["www.microsoft.com"],
+        "dest": "www.qq.com:443",
+        "serverNames": ["www.qq.com"],
         "privateKey": "${priv}",
         "shortIds": ["${shortid}"]
       }
@@ -1356,7 +1356,7 @@ print(base64.b64encode(out[-32:]).decode().replace("+","-").replace("/","_").rst
     [[ ! $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && ip=""
     [[ -z $ip ]] && ip="<YOUR_SERVER_IP>"
 
-    echo "vless://${uuid}@${ip}:${port}?encryption=none&security=reality&fp=chrome&flow=xtls-rprx-vision&sni=www.microsoft.com&pbk=${pub}&sid=${shortid}&type=tcp#${ip}:${port}" > /tmp/.v2ray_share_link
+    echo "vless://${uuid}@${ip}:${port}?encryption=none&security=reality&fp=chrome&flow=xtls-rprx-vision&sni=www.qq.com&pbk=${pub}&sid=${shortid}&type=tcp#${ip}:${port}" > /tmp/.v2ray_share_link
     #清除 v2ray_util 的 profile 缓存，避免读到旧的默认配置
     rm -f /usr/local/lib/python*/dist-packages/v2ray_util/util.dat 2>/dev/null
     rm -f /usr/lib/python*/dist-packages/v2ray_util/util.dat 2>/dev/null
