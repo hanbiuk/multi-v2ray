@@ -1078,6 +1078,19 @@ _V2_COMP_EOF_
     
     #安装V2ray主程序
     [[ ${install_way} == 0 ]] && bash "$go_sh"
+
+    #安装Xray主程序（VLESS_REALITY 协议依赖 xray 生成 x25519 密钥对）
+    if [[ ! -x /usr/bin/xray/xray ]]; then
+        colorEcho ${blue} "Installing Xray core for REALITY support.."
+        bash "$go_sh" -x
+        if [[ -x /usr/bin/xray/xray ]]; then
+            colorEcho ${green} "Xray core installed."
+        else
+            colorEcho ${yellow} "Xray core install failed (GitHub may be blocked). REALITY protocol will not work."
+        fi
+    else
+        colorEcho ${blue} "Xray core already installed, skip."
+    fi
 }
 
 #时间同步
