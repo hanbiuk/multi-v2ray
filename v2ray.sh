@@ -1266,6 +1266,90 @@ timeSync() {
     fi
 }
 
+#全新安装时生成单组 VLESS+REALITY 配置（与 v2ray_util 格式兼容），并打印分享链接
+gen_reality_profile(){
+    local cfg="/etc/v2ray/config.json"
+    if [[ -s "$cfg" ]] && grep -q '"inbounds"' "$cfg" 2>/dev/null; then
+        colorEcho ${blue} "Existing config found, keep it."
+        return 0
+    fi
+
+    colorEcho ${blue} "Generating VLESS+REALITY config.."
+    mkdir -p /etc/v2ray /var/log/v2ray
+
+    local port=$((RANDOM % 50000 + 10000))
+    local uuid="$(cat /proc/sys/kernel/random/uuid 2>/dev/null)"
+    [[ -z $uuid ]] && uuid="$(python3 -c 'import uuid;print(uuid.uuid4())' 2>/dev/null)"
+    local shortid="$(python3 -c 'import random;print("".join(random.sample("0123456789abcdef",16)))' 2>/dev/null)"
+    [[ -z $shortid ]] && shortid="0123456789abcdef"
+
+    local priv="" pub=""
+    if [[ -x /usr/bin/xray/xray ]]; then
+        local kp="$(/usr/bin/xray/xray x25519 2>/dev/null)"
+        priv="$(echo "$kp" | awk -F: '/Private/{gsub(/ /,"",$2);print $2}')"
+        pub="$(echo "$kp" | awk -F: '/Public/{gsub(/ /,"",$2);print $2}')"
+    fi
+    if [[ -z $priv ]]; then
+        priv="$(openssl genpkey -algorithm X25519 2>/dev/null | openssl pkey -outform DER 2>/dev/null | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=')"
+    fi
+    [[ -z $priv ]] && priv="$(python3 -c 'import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("="))')"
+
+    cat > "$cfg" <<EOF
+{
+  "log": {"access": "/var/log/v2ray/access.log", "error": "/var/log/v2ray/error.log", "loglevel": "warning"},
+  "inbounds": [{
+    "port": ${port},
+    "protocol": "vless",
+    "settings": {"clients": [{"id": "${uuid}", "flow": "xtls-rprx-vision"}], "decryption": "none"},
+    "streamSettings": {
+      "network": "tcp",
+      "security": "reality",
+      "tcpSettings": {}, "kcpSettings": {}, "wsSettings": {},
+      "httpSettings": {}, "quicSettings": {}, "grpcSettings": {},
+      "realitySettings": {
+        "show": false,
+        "dest": "www.microsoft.com:443",
+        "serverNames": ["www.microsoft.com"],
+        "privateKey": "${priv}",
+        "shortIds": ["${shortid}"]
+      }
+    }
+  }],
+  "outbounds": [
+    {"protocol": "freedom", "settings": {}},
+    {"protocol": "blackhole", "settings": {}, "tag": "block"}
+  ],
+  "routing": {
+    "rules": [{
+      "type": "field",
+      "ip": ["0.0.0.0/8","10.0.0.0/8","100.64.0.0/10","169.254.0.0/16","172.16.0.0/12","192.0.0.0/24","192.0.2.0/24","192.168.0.0/16","198.18.0.0/15","198.51.100.0/24","203.0.113.0/24","::1/128","fc00::/7","fe80::/10"],
+      "outboundTag": "block"
+    }]
+  }
+}
+EOF
+
+    if [[ -z $pub ]]; then
+        pub="$(python3 -c '
+import sys,base64,subprocess,tempfile,os
+p=sys.argv[1]
+b=p.replace("-","+").replace("_","/");b+="="*((4-len(b)%4)%4)
+raw=base64.b64decode(b)
+der=bytes.fromhex("302e020100300506032b656e04220420")+raw
+f=tempfile.NamedTemporaryFile(delete=False);f.write(der);f.close()
+out=subprocess.run(["openssl","pkey","-inform","DER","-in",f.name,"-pubout","-outform","DER"],capture_output=True).stdout
+os.unlink(f.name)
+print(base64.b64encode(out[-32:]).decode().replace("+","-").replace("/","_").rstrip("="))
+' "$priv" 2>/dev/null)"
+    fi
+
+    local ip="$(curl -s --max-time 8 https://api.ipify.org 2>/dev/null)"
+    [[ -z $ip ]] && ip="<YOUR_SERVER_IP>"
+
+    echo "vless://${uuid}@${ip}:${port}?encryption=none&security=reality&fp=chrome&flow=xtls-rprx-vision&sni=www.microsoft.com&pbk=${pub}&sid=${shortid}&type=tcp#${ip}:${port}" > /tmp/.v2ray_share_link
+    colorEcho ${green} "VLESS+REALITY config generated (port ${port})."
+}
+
 profileInit() {
 
     #清理v2ray模块环境变量
@@ -1275,7 +1359,7 @@ profileInit() {
     [[ -z $(grep PYTHONIOENCODING=utf-8 ~/$env_file) ]] && echo "export PYTHONIOENCODING=utf-8" >> ~/$env_file && source ~/$env_file
 
     #全新安装的新配置
-    [[ ${install_way} == 0 ]] && v2ray new
+    [[ ${install_way} == 0 ]] && gen_reality_profile
 
     echo ""
 }
@@ -1290,7 +1374,16 @@ installFinish() {
     if [[ ${install_way} == 0 ]]; then
         clear
 
-        v2ray info
+        if [[ -s /tmp/.v2ray_share_link ]]; then
+            colorEcho ${fuchsia} "========== Your VLESS+REALITY share link =========="
+            cat /tmp/.v2ray_share_link
+            echo ""
+            colorEcho ${fuchsia} "==================================================="
+            colorEcho ${green} "Copy the link above and import it into your client."
+            rm -f /tmp/.v2ray_share_link
+        else
+            v2ray info
+        fi
 
         echo -e "please input 'v2ray' command to manage v2ray\n"
     fi
